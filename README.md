@@ -34,7 +34,7 @@ Hemos estado testeando el modelo 'pro-coder' y hemos observado que es algo lento
 
 # Nuestro objetivo
 
-• Empresas: Buscamos alguien que necesite a gritos nuestro codigo base, porque quiza esta abierto, pero necesitas una licencia para adquirirlo.
+• Empresas: Buscamos alguien que necesite nuestro codigo base, porque quiza esta abierto, pero necesitas una licencia para adquirirlo.
 
 • Usuarios: Hemos investigado y descubierto un movimiento anti-inteligencia artificial que promueve dejar se usarla, nosotros hemos venido a solucionar eso con WebGPU y próximamente con una App para Desktop y Mobile.
 

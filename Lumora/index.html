@@ -79,13 +79,47 @@
 <div class="modal" id="modal" hidden>
  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt">
   <div class="sheet-h"><h2 id="mt">Configuración</h2><button class="ib" id="mClose" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
-  <div class="who"><span class="av big">G</span><div><b>Guest</b><small id="dev2"></small></div></div>
-  <h3>Memoria y entrenamiento</h3>
-  <button class="row" id="exp"><svg class="i"><use href="#i-save"/></svg><span><b>Exportar memoria (.lua)</b><small>Lo que Lumora recuerda, para guardarlo en tu repo.</small></span></button>
-  <button class="row" id="ds"><svg class="i"><use href="#i-down"/></svg><span><b>Exportar datos de entrenamiento</b><small>Respuestas con «Me gusta», sin datos personales.</small></span></button>
-  <button class="row" id="fg"><svg class="i"><use href="#i-retry"/></svg><span><b>Olvidar lo aprendido</b><small>Borra los recuerdos que pidió guardar el usuario.</small></span></button>
-  <h3>Datos</h3>
-  <button class="row danger" id="wipe"><svg class="i"><use href="#i-trash"/></svg><span><b>Borrar todos los chats</b><small>Solo en este dispositivo. No se puede deshacer.</small></span></button>
+  <div class="who"><span class="av big">G</span><div><b id="guestLabel">Guest</b><small id="dev2"></small></div></div>
+
+  <h3 id="hLang">Idioma de la interfaz</h3>
+  <div class="lang-row" id="langRow">
+   <button type="button" class="lang-btn" id="langEs" data-lang="es">Español</button>
+   <button type="button" class="lang-btn" id="langEn" data-lang="en">English</button>
+  </div>
+  <p class="note" id="langNote">El conocimiento interno está en inglés. La interfaz y las respuestas siguen este idioma.</p>
+
+  <h3 id="hDev">Modo desarrollador</h3>
+  <div id="devSection">
+   <div class="dev-status"><span id="devBadge" class="badge">Bloqueado</span></div>
+   <div id="devLock" class="dev-lock">
+    <label class="field"><span id="devKeyLabel">Clave de desarrollador</span>
+     <input type="password" id="devKey" placeholder="Introduce la clave…" autocomplete="off" spellcheck="false">
+    </label>
+    <button type="button" class="row" id="devUnlock"><svg class="i"><use href="#i-gear"/></svg><span><b id="devUnlockLbl">Desbloquear</b></span></button>
+   </div>
+   <div id="devPanel" hidden>
+    <button type="button" class="row" id="devLockBtn"><svg class="i"><use href="#i-x"/></svg><span><b id="devLockLbl">Bloquear</b></span></button>
+    <label class="check"><input type="checkbox" id="ctxBoost"><span id="ctxBoostLbl">Contexto ampliado (dev)</span></label>
+    <p class="note" id="ctxBoostNote">Más historial y tokens cuando el modelo lo permite.</p>
+    <h3 id="hMcp">MCP (Model Context Protocol)</h3>
+    <label class="field"><span id="mcpUrlLabel">URL del servidor MCP</span>
+     <input type="url" id="mcpUrl" placeholder="https://your-mcp-server.example" autocomplete="off">
+    </label>
+    <div class="btn-row">
+     <button type="button" class="pill" id="mcpConnect">Conectar</button>
+     <button type="button" class="pill" id="mcpDisconnect">Desconectar</button>
+    </div>
+    <p class="note" id="mcpStatus">Sin conexión MCP</p>
+    <div id="mcpTools" class="mcp-tools"></div>
+   </div>
+  </div>
+
+  <h3 id="hMem">Memoria y entrenamiento</h3>
+  <button class="row" id="exp"><svg class="i"><use href="#i-save"/></svg><span><b id="expTitle">Exportar memoria (.lua)</b><small id="expDesc">Lo que Lumora recuerda, para guardarlo en tu repo.</small></span></button>
+  <button class="row" id="ds"><svg class="i"><use href="#i-down"/></svg><span><b id="dsTitle">Exportar datos de entrenamiento</b><small id="dsDesc">Respuestas con «Me gusta», sin datos personales.</small></span></button>
+  <button class="row" id="fg"><svg class="i"><use href="#i-retry"/></svg><span><b id="fgTitle">Olvidar lo aprendido</b><small id="fgDesc">Borra los recuerdos que pidió guardar el usuario.</small></span></button>
+  <h3 id="hData">Datos</h3>
+  <button class="row danger" id="wipe"><svg class="i"><use href="#i-trash"/></svg><span><b id="wipeTitle">Borrar todos los chats</b><small id="wipeDesc">Solo en este dispositivo. No se puede deshacer.</small></span></button>
  </div>
 </div>
 <input type="file" id="file" hidden accept=".txt,.md,.js,.mjs,.ts,.jsx,.tsx,.json,.html,.htm,.css,.scss,.lua,.luau,.py,.csv,.xml,.yml,.yaml,.sh,.bat,.ps1,.java,.c,.h,.cpp,.cs,.php,.sql,.ini,.cfg,.toml,.rb,.go,.rs,.kt,.swift,text/*">

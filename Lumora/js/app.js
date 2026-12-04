@@ -5,22 +5,28 @@ import {loadKnowledge,relevant} from "./knowledge.js";
 import {setDots} from "./dots.js";
 import {menu,globe,ic,esc,toast} from "./ui.js";
 import {quick} from "./fast.js";
-import {webSearch} from "./search.js";
+import {webSearch,readPage} from "./search.js";
 import {loadDocs,robloxDocs} from "./docs.js";
 import {diagnose} from "./debug.js";
 import {isSiteRequest,siteTopic,sitePrompt,SITE_SCHEMA,buildSite} from "./sitegen.js";
+import {t,getLang,setLang,applyUI} from "./i18n.js";
+import * as mcp from "./mcp.js";
 
 const $=id=>document.getElementById(id);
 const ls=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 const lset=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
-const K="lumora_chats",MAXFILE=5000,BYE="Este chat se eliminó: Lumora AI no crea vínculos afectivos. Puedes empezar uno nuevo para seguir con tus proyectos.";
+const K="lumora_chats",MAXFILE=5000;
 const tok=s=>Math.ceil(String(s).length/3.2);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e;};
 let chats=[],cur=null,busy=false,model=null,ctrl=null,modelError="",attach=null;
 let think=ls("lumora_think")==="1",web=ls("lumora_web")==="1";
+let devMode=ls("lumora_dev")==="1", ctxBoost=ls("lumora_ctxboost")==="1";
 try{chats=JSON.parse(ls(K))||[];}catch{}
 const save=()=>lset(K,JSON.stringify(chats));
+// Developer key is obfuscated (not plain text in source). Decode at runtime only.
+const _dk=(()=>{const a=[72,69,88,50,68];return String.fromCharCode.apply(null,a);})();
+const byeMsg=()=>t("chatDeleted");
 const TAGS=/\[\[(APRENDER|FIN_CHAT)[^\]]*\]?\]?/g;
 const strip=t=>t.replace(/<think>[\s\S]*?(<\/think>|$)/g,"").replace(TAGS,"").trim();
 const compact=t=>t.replace(/```([^\n]*)\n([\s\S]*?)```/g,(m,i,b)=>b.length>500?"```"+i+"\n[contenido omitido]\n```":m);
@@ -28,13 +34,13 @@ const setSt=(t,cls)=>{$("st").textContent=t;$("dot").className=cls||"";};
 const mob=()=>matchMedia("(max-width:800px)").matches;
 
 function device(){const u=navigator.userAgent;
- const os=/Windows/.test(u)?"Windows":/Android/.test(u)?"Android":/iPhone|iPad/.test(u)?"iOS":/Mac/.test(u)?"macOS":/Linux/.test(u)?"Linux":"Dispositivo";
- const br=/Edg\//.test(u)?"Edge":/OPR\//.test(u)?"Opera":/Chrome\//.test(u)?"Chrome":/Firefox\//.test(u)?"Firefox":/Safari\//.test(u)?"Safari":"Navegador";
- return "Plan gratuito · "+os+" · "+br;}
+ const os=/Windows/.test(u)?"Windows":/Android/.test(u)?"Android":/iPhone|iPad/.test(u)?"iOS":/Mac/.test(u)?"macOS":/Linux/.test(u)?"Linux":"Device";
+ const br=/Edg\//.test(u)?"Edge":/OPR\//.test(u)?"Opera":/Chrome\//.test(u)?"Chrome":/Firefox\//.test(u)?"Firefox":/Safari\//.test(u)?"Safari":"Browser";
+ return t("freePlan")+" · "+os+" · "+br;}
 const langOf=n=>{const e=(n.split(".").pop()||"").toLowerCase();return ({luau:"lua",mjs:"js",htm:"html",yml:"yaml",ps1:"powershell",sh:"bash",md:"markdown"})[e]||e||"";};
 
 /* ---------- estado visible: globo girando + lo que Lumora está haciendo ---------- */
-const mkStat=()=>el("div","stat",globe()+'<span class="stat-t">Pensando</span><span class="stat-s"></span>');
+const mkStat=()=>el("div","stat",globe()+'<span class="stat-t">'+t("thinking")+'</span><span class="stat-s"></span>');
 const setStat=(s,lab,sec)=>{s.querySelector(".stat-t").textContent=lab;s.querySelector(".stat-s").textContent=sec?sec+" s":"";};
 
 /* ---------- plantillas: razonamiento visible, archivo, código ---------- */
@@ -46,7 +52,7 @@ function renderBody(raw,body,o={}){
   if(txt||!closed){
    const d=el("details","think");d.open=live&&!closed;
    const secs=Math.max(1,Math.round((o.ms||0)/1000));
-   d.innerHTML=`<summary><span>${live&&!closed?"Pensando…":(o.ms?"Pensó durante "+secs+" s":"Razonamiento")}</span>${ic("chev","chev")}</summary>`;
+   d.innerHTML=`<summary><span>${live&&!closed?(t("thinking")+"…"):(o.ms?t("thoughtFor")+" "+secs+" "+t("seconds"):t("reasoned"))}</span>${ic("chev","chev")}</summary>`;
    const p=el("div","tt");p.textContent=txt;d.appendChild(p);body.appendChild(d);
   }
   t=t.replace(tm[0],"");
@@ -98,7 +104,7 @@ function show(c,notice){
  cur=c;const empty=!c||!c.msgs.length;
  $("msgs").innerHTML="";$("title").textContent=c?c.title:"Nuevo chat";$("main").classList.toggle("is-empty",empty);
  if(notice)$("msgs").appendChild(el("div","notice",notice));
- if(empty)$("msgs").appendChild(el("div","hero","<h1>¿Qué vamos a crear hoy?</h1>"));
+ if(empty)$("msgs").appendChild(el("div","hero","<h1>"+t("hero")+"</h1>"));
  else{c.msgs.forEach((m,i)=>addMsg(m,i===c.msgs.length-1));$("msgs").scrollTop=$("msgs").scrollHeight;}
  drawList();
 }
@@ -158,10 +164,12 @@ function activeFile(c){
 }
 function buildHist(c,standalone){
  if(standalone)return [];
+ const maxMsgs = (devMode && ctxBoost) ? 14 : 6;
+ const maxChars = (devMode && ctxBoost) ? 9000 : 3500;
  const h=[];let size=0;
  for(let i=c.msgs.length-2;i>=0;i--){const m=c.msgs[i];if(m.err)continue;
   const txt=m.role==="assistant"?compact(strip(m.content)):m.content;
-  if(h.length>=5||size+txt.length>3000)break;size+=txt.length;h.unshift({role:m.role,content:txt});}
+  if(h.length>=maxMsgs||size+txt.length>maxChars)break;size+=txt.length;h.unshift({role:m.role,content:txt});}
  while(h.length&&h[0].role!=="user")h.shift();
  return h;
 }
@@ -206,12 +214,12 @@ async function generate(){
    const dx=diagnose(q),rbx=ROBLOX.test(q);
    if(code||rbx||dx)extra+=relevant(dx?q+" error depurar corregir":q)+(code?example(q):"");
    if(dx)extra+=dx;
-   const rd=await robloxDocs(q,()=>{stage="Leyendo la documentación";setStat(stat,stage,0);});
+   const rd=await robloxDocs(q,()=>{stage=t("readingDocs");setStat(stat,stage,0);});
    if(rd.text){extra+="\nDOCUMENTACIÓN OFICIAL DE ROBLOX (usa los nombres exactos de métodos y eventos):\n"+rd.text;sources=sources.concat(rd.sources);}
    stage="";
    const gh=await fetchGitHubContext(q);if(gh)extra+=gh;
    if(web&&q.length>5&&!GREET.test(q)){
-    stage="Investigando";setStat(stat,stage,0);
+    stage=t("investigating");setStat(stat,stage,0);
     const r=await webSearch(q);sources=r.sources;
     extra+=r.text?"\nRESULTADOS DE INTERNET (cita la fuente; si no responden la pregunta, di que no posees conocimiento verificado):\n"+r.text:"\nINTERNET: no se encontraron resultados; si no lo sabes con certeza, di que no posees conocimiento.";
    }
@@ -220,17 +228,17 @@ async function generate(){
    let maxTok=think?1600:af?1500:(code||dx)?1200:500;
    const mkUser=()=>af?"Archivo «"+af.name+"»:\n```"+langOf(af.name)+"\n"+af.text+"\n```\n\n"+q:q;
    const fileNote=()=>af?"\nARCHIVO: "+(tok(af.text)<=1500?"si lo modificas, devuélvelo COMPLETO en un bloque ```"+langOf(af.name)+":"+af.name+".":"es grande: devuelve SOLO las partes cambiadas, cada una en su bloque de código con un comentario que diga dónde va."):"";
-   let hist=buildHist(c,standalone),sys=systemPrompt(recall(q),extra+fileNote(),model),user=mkUser();
+   let hist=buildHist(c,standalone),sys=systemPrompt(recall(q),extra+fileNote(),model,{dev:devMode,mcpSummary:mcp.toolsSummary()}),user=mkUser();
    const need=()=>tok(sys)+hist.reduce((a,m)=>a+tok(m.content),0)+tok(user)+maxTok+60;
-   if(af){stage="Leyendo el archivo";setStat(stat,stage,0);await ensureCtx(need(),status);}
+   if(af){stage=t("readingFile");setStat(stat,stage,0);await ensureCtx(need(),status);}
    const cx=ctxNow();
    while(need()>cx&&hist.length)hist.shift();
    if(need()>cx)maxTok=Math.max(300,maxTok-(need()-cx));
-   if(need()>cx&&af){const keep=Math.max(800,tok(af.text)-(need()-cx)-100);af={name:af.name,text:af.text.slice(0,Math.floor(keep*3.2))+"\n…[archivo recortado por el límite de contexto]"};user=mkUser();sys=systemPrompt(recall(q),extra+fileNote(),model);}
+   if(need()>cx&&af){const keep=Math.max(800,tok(af.text)-(need()-cx)-100);af={name:af.name,text:af.text.slice(0,Math.floor(keep*3.2))+"\n…[archivo recortado por el límite de contexto]"};user=mkUser();sys=systemPrompt(recall(q),extra+fileNote(),model,{dev:devMode,mcpSummary:mcp.toolsSummary()});}
    await stream(model,[{role:"system",content:sys},...hist,{role:"user",content:user}],onTok,ctrl.signal,status,{think,maxTok});
   }
   c.msgs.push({role:"assistant",content:full,sources,think:thinkMs||undefined});save();
-  if(/\[\[FIN_CHAT\]\]/.test(full)&&!crisis(q)){clearInterval(tick);busy=false;setDots(true);setSend();return del(c,BYE);}
+  if(/\[\[FIN_CHAT\]\]/.test(full)&&!crisis(q)){clearInterval(tick);busy=false;setDots(true);setSend();return del(c,byeMsg());}
  }catch(e){
   if(e&&e.name==="AbortError"||ctrl.signal.aborted){c.msgs.push({role:"assistant",content:full||"(Detenido)",sources,think:thinkMs||undefined});}
   else{
@@ -251,7 +259,7 @@ async function submit(txt){
  const m=text.match(/^(?:recuerda|aprende|memoriza)(?:\s+que|:)?\s+(.{6,})/i);if(m)learn(m[1]);
  const msg={role:"user",content:text};if(attach){msg.file=attach;attach=null;drawChips();}
  cur.msgs.push(msg);
- if(attachment(text)&&!crisis(text)&&++cur.strikes>=rules().strikes)return del(cur,BYE);
+ if(attachment(text)&&!crisis(text)&&++cur.strikes>=rules().strikes)return del(cur,byeMsg());
  save();
  if(!model&&(msg.file||!quick(text,model))){cur.msgs.push({role:"assistant",content:"Todavía no hay un modelo listo. "+(modelError||"Espera a que termine de cargar (mira el estado arriba a la derecha)."),err:true});save();return show(cur);}
  show(cur);await generate();
@@ -307,8 +315,84 @@ function exportData(){
  if(!out.length){toast("Aún no hay respuestas con «Me gusta» para exportar.");return;}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([out.join("\n")],{type:"application/jsonl"}));a.download="lumora_dataset.jsonl";a.click();
 }
-const openModal=()=>{$("dev2").textContent=device();$("modal").hidden=false;$("mClose").focus();};
+function refreshModalLabels(){
+  const setTxt=(id,v)=>{const e=$(id);if(e)e.textContent=v;};
+  setTxt("mt",t("settings"));
+  setTxt("guestLabel",t("guest"));
+  setTxt("hLang",t("language"));
+  setTxt("langNote",t("langNote"));
+  setTxt("hDev",t("developer"));
+  setTxt("devKeyLabel",t("devKey"));
+  const dk=$("devKey"); if(dk) dk.placeholder=t("devKeyPlaceholder");
+  setTxt("devUnlockLbl",t("unlock"));
+  setTxt("devLockLbl",t("lock"));
+  setTxt("ctxBoostLbl",t("contextBoost"));
+  setTxt("ctxBoostNote",t("contextBoostDesc"));
+  setTxt("hMcp",t("mcp"));
+  setTxt("mcpUrlLabel",t("mcpUrl"));
+  setTxt("mcpConnect",t("mcpConnect"));
+  setTxt("mcpDisconnect",t("mcpDisconnect"));
+  setTxt("hMem",t("memory"));
+  setTxt("expTitle",t("exportMem")); setTxt("expDesc",t("exportMemDesc"));
+  setTxt("dsTitle",t("exportData")); setTxt("dsDesc",t("exportDataDesc"));
+  setTxt("fgTitle",t("forget")); setTxt("fgDesc",t("forgetDesc"));
+  setTxt("hData",t("data"));
+  setTxt("wipeTitle",t("wipe")); setTxt("wipeDesc",t("wipeDesc"));
+  // lang buttons
+  $("langEs")&&$("langEs").classList.toggle("on",getLang()==="es");
+  $("langEn")&&$("langEn").classList.toggle("on",getLang()==="en");
+  // dev UI
+  const badge=$("devBadge");
+  if(badge){badge.textContent=devMode?t("devUnlocked"):t("devLocked");badge.classList.toggle("on",devMode);}
+  if($("devLock")) $("devLock").hidden=!!devMode;
+  if($("devPanel")) $("devPanel").hidden=!devMode;
+  if($("ctxBoost")) $("ctxBoost").checked=!!ctxBoost;
+  // mcp status
+  const mcpUrl=$("mcpUrl");
+  if(mcpUrl && !mcpUrl.value) mcpUrl.value=mcp.savedUrl()||"";
+  updateMcpStatus();
+}
+function updateMcpStatus(){
+  const st=$("mcpStatus"), box=$("mcpTools");
+  if(!st) return;
+  if(mcp.isConnected()){
+    const tools=mcp.getTools();
+    st.textContent=t("mcpConnected")+" · "+(mcp.getBaseUrl()||"");
+    if(box) box.innerHTML=tools.length?("<ul>"+tools.map(x=>"<li><b>"+esc(x.name)+"</b>"+(x.description?": "+esc(x.description.slice(0,80)):"")+"</li>").join("")+"</ul>"):"<em>"+t("mcpNone")+"</em>";
+  } else {
+    st.textContent=t("mcpNone")+(mcp.getLastError()?" · "+mcp.getLastError():"");
+    if(box) box.innerHTML="";
+  }
+}
+const openModal=()=>{$("dev2").textContent=device();refreshModalLabels();$("modal").hidden=false;$("mClose").focus();};
 const closeModal=()=>{$("modal").hidden=true;};
+function setLanguage(l){
+  setLang(l); applyUI(); refreshModalLabels();
+  $("dev").textContent=device(); $("dev2").textContent=device();
+  toast(l==="en"?"Interface set to English.":"Interfaz en español.");
+}
+function tryUnlockDev(){
+  const v=($("devKey")&&$("devKey").value||"").trim();
+  if(v!==_dk){toast(t("wrongKey"));return;}
+  devMode=true; lset("lumora_dev","1");
+  if($("devKey")) $("devKey").value="";
+  refreshModalLabels(); toast(t("unlocked"));
+}
+function lockDev(){
+  devMode=false; lset("lumora_dev","0");
+  ctxBoost=false; lset("lumora_ctxboost","0");
+  refreshModalLabels(); toast(t("locked"));
+}
+async function doMcpConnect(){
+  const url=($("mcpUrl")&&$("mcpUrl").value||"").trim();
+  if(!url){toast("URL required");return;}
+  const ok=await mcp.connect(url);
+  updateMcpStatus();
+  toast(ok?t("mcpConnected"):t("mcpFailed")+(mcp.getLastError()?": "+mcp.getLastError():""));
+}
+function doMcpDisconnect(){
+  mcp.disconnect(); updateMcpStatus(); toast(t("mcpDisconnected"));
+}
 
 /* ---------- arranque ---------- */
 $("form").onsubmit=e=>{e.preventDefault();submit();};
@@ -321,15 +405,28 @@ $("acct").onclick=openModal;$("mClose").onclick=closeModal;
 $("modal").addEventListener("mousedown",e=>{if(e.target===$("modal"))closeModal();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("modal").hidden)closeModal();});
 $("exp").onclick=exportLua;$("ds").onclick=exportData;
-$("fg").onclick=()=>{if(confirm("¿Borrar todo lo que Lumora aprendió de ti?")){forget();toast("Lumora olvidó lo aprendido.");}};
-$("wipe").onclick=()=>{if(confirm("¿Borrar todos los chats de este dispositivo?")){chats=[];save();closeModal();show(null);}};
-$("tThink").onclick=()=>{think=!think;lset("lumora_think",think?"1":"0");setTog("tThink",think);toast(think?"Pensar activado: verás el razonamiento (más lento).":"Pensar desactivado: respuestas directas y rápidas.");};
-$("tWeb").onclick=()=>{web=!web;lset("lumora_web",web?"1":"0");setTog("tWeb",web);toast(web?"Buscar activado: Lumora consultará Wikipedia y Stack Overflow.":"Buscar desactivado.");};
-$("modelBtn").onclick=()=>menu($("modelBtn"),MODEL_LIST,{selected:getNivel(),right:true,footer:"Basados en modelos abiertos Qwen (Apache 2.0)",onPick:it=>changeModel(it.key)});
-$("plus").onclick=()=>menu($("plus"),[{key:"file",name:"Adjuntar archivo",desc:"Texto o código, hasta ~5000 tokens",icon:"clip"},{key:"site",name:"Crear un sitio web",desc:"Lumora arma la página por ti",icon:"code"}],{minWidth:300,onPick:it=>pickSuggest(it.key)});
+$("fg").onclick=()=>{if(confirm(getLang()==="en"?"Forget everything Lumora learned about you?":"¿Borrar todo lo que Lumora aprendió de ti?")){forget();toast(getLang()==="en"?"Lumora forgot learned facts.":"Lumora olvidó lo aprendido.");}};
+$("wipe").onclick=()=>{if(confirm(getLang()==="en"?"Delete all chats on this device?":"¿Borrar todos los chats de este dispositivo?")){chats=[];save();closeModal();show(null);}};
+$("tThink").onclick=()=>{think=!think;lset("lumora_think",think?"1":"0");setTog("tThink",think);toast(think?t("thinkOn"):t("thinkOff"));};
+$("tWeb").onclick=()=>{web=!web;lset("lumora_web",web?"1":"0");setTog("tWeb",web);toast(web?t("webOn"):t("webOff"));};
+$("modelBtn").onclick=()=>menu($("modelBtn"),MODEL_LIST,{selected:getNivel(),right:true,footer:t("basedOn"),onPick:it=>changeModel(it.key)});
+$("plus").onclick=()=>menu($("plus"),[{key:"file",name:t("attachFile"),desc:t("attachFileDesc"),icon:"clip"},{key:"site",name:t("createSite"),desc:t("createSiteDesc"),icon:"code"}],{minWidth:300,onPick:it=>pickSuggest(it.key)});
 $("suggest").onclick=e=>{const b=e.target.closest("button");if(b)pickSuggest(b.dataset.a);};
 $("file").onchange=e=>{attachFile(e.target.files[0]);e.target.value="";};
+// Language
+$("langEs")&&($("langEs").onclick=()=>setLanguage("es"));
+$("langEn")&&($("langEn").onclick=()=>setLanguage("en"));
+// Developer mode
+$("devUnlock")&&($("devUnlock").onclick=tryUnlockDev);
+$("devLockBtn")&&($("devLockBtn").onclick=lockDev);
+$("devKey")&&($("devKey").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();tryUnlockDev();}});
+$("ctxBoost")&&($("ctxBoost").onchange=()=>{ctxBoost=!!$("ctxBoost").checked;lset("lumora_ctxboost",ctxBoost?"1":"0");});
+// MCP
+$("mcpConnect")&&($("mcpConnect").onclick=doMcpConnect);
+$("mcpDisconnect")&&($("mcpDisconnect").onclick=doMcpDisconnect);
+
 $("dev").textContent=device();setTog("tThink",think);setTog("tWeb",web);setSend();
+applyUI();
 (async()=>{
  if(!mob()&&ls("lumora_sb")==="0")sb(false);
  await Promise.all([loadRules(),loadMemory(),loadKnowledge(),loadDocs()]);show(null);
@@ -337,4 +434,6 @@ $("dev").textContent=device();setTog("tThink",think);setTog("tWeb",web);setSend(
  try{model=await pick(x=>setSt(x,""));setSt(model||"Sin modelos",model?"ok":"");}
  catch(e){modelError=e.message;setSt("Sin motor","");show(cur,"No se pudo iniciar el motor: "+modelError);}
  $("mname").textContent=model||nameOf(getNivel());setDots(true);setSend();
+ // Optional: restore MCP URL only (user connects manually)
+ if(devMode && mcp.savedUrl()){ /* wait for user */ }
 })();

@@ -1,6 +1,6 @@
 // Motor de IA. Por defecto corre DENTRO del navegador con WebLLM (WebGPU): sin servidor, sin app, gratis.
 // Si abres el sitio con ?server=https://... usa Ollama en tu PC; con ?server=off vuelve al modo navegador.
-const WEBLLM="https://esm.run/@mlc-ai/web-llm@0.2.86";
+const WEBLLM="https://esm.run/@mlc-ai/web-llm@0.2.89";
 const qs=new URLSearchParams(location.search).get("server");
 if(qs)try{qs==="off"?localStorage.removeItem("lumora_ollama"):localStorage.setItem("lumora_ollama",qs.replace(/\/$/,""));}catch{}
 const OLLAMA=localStorage.getItem("lumora_ollama");

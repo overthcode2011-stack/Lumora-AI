@@ -33,9 +33,6 @@ Hemos estado testeando el modelo 'pro-coder' y hemos observado que es algo lento
 • Si logras enseñarle algo valioso a nuestra IA o la IA dice algo que no debería por favor comunícate con el desarrollador desde GitHub y guarda el archivo .JSON de entrenamiento, si eres de teléfono te pediré que saques una captura, cada reporte nos ayuda a mejorar nuestra inteligencia.
 
 # Nuestro objetivo
-
-• Empresas: Buscamos alguien que necesite nuestro codigo base, porque quiza esta abierto, pero necesitas una licencia para adquirirlo.
-
 • Usuarios: Hemos investigado y descubierto un movimiento anti-inteligencia artificial que promueve dejar se usarla, nosotros hemos venido a solucionar eso con WebGPU y próximamente con una App para Desktop y Mobile.
 
 • Creadores: No queremos mas que usuarios que respeten nuestro trabajo y compromiso con este proyecto, como máximo pediremos una suscripción bastante económica y accesible con la que tendrás acceso a funciones beta.
